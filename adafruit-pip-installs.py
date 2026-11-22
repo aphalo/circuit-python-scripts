@@ -24,3 +24,6 @@ pip install adafruit-circuitpython-tlc5947
 pip install adafruit-circuitpython-mcp230xx
 pip install adafruit-circuitpython-ds3231
 pip install adafruit-circuitpython-husb238
+pip install adafruit-circuitpython-ina228
+
+pip install numpy
