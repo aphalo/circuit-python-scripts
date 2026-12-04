@@ -14,7 +14,7 @@ master_dim_ctrl = 1/3
 #############
 ## Setup dimming balanced for Q total
 led_drv_16ch.set_all_off()
-led_drv_16ch.set_all_CC(master_dim_ctrl, dim_balanced)
+led_drv_16ch.set_all_CC(dim_balanced, master_dim_ctrl)
 led_drv_16ch.print_LEDs_power() # should be near zero
 
 ### RTC

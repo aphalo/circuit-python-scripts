@@ -39,7 +39,7 @@ led_drv_16ch.print_LEDs_power() # should be near zero
 # START HERE A NEW ROUND!
 
 ## PS control
-led_drv_16ch.set_all_CC(master_dim_PSctrl, dim_balanced_PSctrl)
+led_drv_16ch.set_all_CC(dim_balanced_PSctrl, master_dim_PSctrl)
 led_drv_16ch.set_all_state(chn_PSctrl)
 led_drv_16ch.print_LEDs_power()
 ## Switch all off
@@ -61,7 +61,7 @@ led_drv_16ch.print_LEDs_power()
 led_drv_16ch.set_all_off()
 
 ## PS2
-led_drv_16ch.set_all_CC(master_dim_PS2, dim_balanced)
+led_drv_16ch.set_all_CC(dim_balanced, master_dim_PS2)
 led_drv_16ch.set_all_state(chn_PS2)
 led_drv_16ch.print_LEDs_power()
 
@@ -81,7 +81,7 @@ led_drv_16ch.print_LEDs_power()
 led_drv_16ch.set_all_off()
 ## PS1
 led_drv_16ch.set_all_state(chn_PS1)
-led_drv_16ch.set_all_CC(master_dim_PS1, dim_balanced)
+led_drv_16ch.set_all_CC(dim_balanced, master_dim_PS1)
 led_drv_16ch.print_LEDs_power()
 ## Switch all off
 # led_drv_16ch.set_all_off()
@@ -99,7 +99,7 @@ led_drv_16ch.set_chn_CC(12, 0.0)
 led_drv_16ch.print_LEDs_power()
 
 ## PS control
-led_drv_16ch.set_all_CC(master_dim_PSctrl, dim_balanced_PSctrl)
+led_drv_16ch.set_all_CC(dim_balanced_PSctrl, master_dim_PSctrl)
 led_drv_16ch.set_all_state(chn_PSctrl)
 led_drv_16ch.print_LEDs_power()
 ## Switch all off

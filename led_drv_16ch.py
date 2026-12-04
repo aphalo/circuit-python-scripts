@@ -39,9 +39,10 @@ device.open(0x04D8, 0x00DD)
 
 import digitalio
 # GPIO pins of MCP2221A
-# common ground with USB, used to drive optocouplers
-# no direct connection used as the MCP2221A is not isolated from host PC
-# e.g. as a camera shutter trigger
+# common ground with USB, use only through optocouplers!
+# avoid direct connection as the MCP2221A is not isolated from host PC
+#   could be used to switch power to all drivers with a photo-MOSFET
+#   could be used with a solid state relay to trigger a camera shutter
 trigger0 = digitalio.DigitalInOut(board.G0)
 trigger0.direction = digitalio.Direction.OUTPUT
 trigger1 = digitalio.DigitalInOut(board.G1)
@@ -69,6 +70,10 @@ import adafruit_dacx578
 # but code works as if 16 bit (=65535) was supported.
 dac1 = adafruit_dacx578.DACx578(i2c, 0x4C, 10) 
 dac2 = adafruit_dacx578.DACx578(i2c, 0x48, 10)
+
+# PWM dimming with PCA9685
+import adafruit_pca9685
+pca = adafruit_pca9685.PCA9685(i2c)
 
 # initialise current and voltage sensor
 # Single channel sensor at input to driver boards
@@ -107,7 +112,7 @@ one_on = [
     0b1111_1101_1111_1111,
     0b1111_1011_1111_1111,
     0b1111_0111_1111_1111,
-    0b1110_1111_1111_1111,  # FR
+    0b1110_1111_1111_1111,
     0b1101_1111_1111_1111,
     0b1011_1111_1111_1111,
     0b0111_1111_1111_1111,
@@ -134,7 +139,7 @@ one_off = [
 
 # Functions
 def print_all_state():
-    """Current state of all channels: 0 = ON, 1 = OFF."""
+    """Display the current state of all channels: 0 = ON, 1 = OFF."""
     print(format(mcp_dio.iodir, "019_b"))
     
 def set_all_on():
@@ -148,7 +153,7 @@ def set_all_off():
     print_all_state()
 
 def set_chn_on(chn):
-    """Enable a single channel and switch-OFF all others."""
+    """Switch ON a single channel and switch-OFF all others."""
     chn = round(chn)
     if chn < 0 | chn > 15 :
       print("Bad channel", chn)
@@ -156,7 +161,17 @@ def set_chn_on(chn):
       mcp_dio.iodir = one_on[chn]
     print_all_state()
 
+def set_chn_off(chn):
+    """Switch OFF a single channel and switch-ON all others."""
+    chn = round(chn)
+    if chn < 0 | chn > 15 :
+      print("Bad channel", chn)
+    else:
+      mcp_dio.iodir = one_off[chn]
+    print_all_state()
+
 def set_all_state(chn_bits = all_off):
+    """Enable/disable channels based on bits: 0 = ON, 1 = OFF."""
     if chn_bits < all_on | chn_bits > all_off :
       print("Bad channel bits!")
     else:
@@ -172,10 +187,7 @@ def toggle_chn(chn):
       mcp_dio.iodir = mcp_dio.iodir ^ one_on[chn]
     print_all_state()
 
-# PWM dimming with PCA9685
-import adafruit_pca9685
-pca = adafruit_pca9685.PCA9685(i2c)
-
+## PWM dimming with PCA9685
 def set_PWM_freq(freq=200) :
     """Set the PWM dimming freq in Hz [24..1526] shared by all channels."""
     if (freq > 1526):
@@ -211,15 +223,14 @@ def set_all_PWM_duty(master_value, values):
 
 # CC dimming uses two DAC6578 DACs to generate a voltage in 0 V to 5 V
 # 0 V -> full power; 5 V zero power
+# Whether LED current is stable at low current depends on driver and LED
+# Dimming in 100% to 10% is reliable, in 10% to 5%, can work but not always
 # The DAC has 10 bit resolution, but the module that controls it
 # takes values in 0 to 65535 as if it supported 32 bit
 #
 # In the code we use values in 0..1 to set the dimming, with both a master
-# dimmer value and a per channel value such that:
-# round(dim_master * dim_channel * 65535) is used for setting the dimming
-#
-dim_master = 0
-dim_channel = numpy.tile(1, 16)
+# multiplier value and a per channel value such that:
+# round(multiplier * value * 65535) is set in the DAC register
 
 def print_chn_CC(chn):
     """Get CC dimming of one channel in [0..15]."""
@@ -231,8 +242,9 @@ def print_chn_CC(chn):
     else:
       print(f"dim[{chn}] = {(1 - dac2.channels[chn - 8].value / 65535):.2f}")
 
-def set_chn_CC(chn, value):
+def set_chn_CC(chn, value, multiplier = 1.0):
     """Set CC dimming of one channel [0..15] to value in [0..1]."""
+    value = value * multiplier
     chn = round(chn)
     if value > 1:
         value = 1
@@ -247,13 +259,13 @@ def set_chn_CC(chn, value):
         dac2.channels[chn - 8].value = val
     print_chn_CC(chn)
 
-def set_all_CC(master_value, values):
+def set_all_CC(values, multiplier = 1.0):
     """Set the CC dimming of all 16 channels from a vector of values [0..1]."""
     if values.size == 1:
         values = numpy.tile(values, 16)
     elif values.size != 16:
         print("Channel values must have length 16")
-    values = master_value * values
+    values = multiplier * values
     print(values)
     for chn in range(16):
         set_chn_CC(chn, values[chn])
@@ -273,27 +285,37 @@ def print_temperature():
     """Print the temperature (C) reported by the INA228 sensor."""
     print(f"Temperature: {ina228.die_temperature:.2f} °C")
 
-# Initialize RTC
-# RTC clock
-# Supports hw triggers and programmable alarms
-import adafruit_ds3231
-days = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+## DS3231 RTC
+## If no time value is available and battery has failed or missing time has to be set 
+# we assume battery is keeping the RTC running so comment out this line
+# ds3231.datetime = time.struct_time((2026, 11, 12, 1, 56, 0, 3, -1, -1))
 
-ds3231 = adafruit_ds3231.DS3231(i2c)
-# ds3231.datetime = time.struct_time((2026, 11, 12, 1, 56, 0, 3, -1, -1)) # we assume battery is keeping the RTC running
+## If the host has valid time from network or GPS the RTC can be set to it
+def sync_RTC_localtime():
+    """Synchronize the RTC to the host's local time."""
+    ds3231.datetime = time.localtime()
 
-## clock
+def check_RTC_localtime():
+    """Synchronize the RTC to the host's local time, if RTC has lost power."""
+    if (ds3231.lost_power()):
+        ds3231.datetime = time.localtime()
+
+## print time or date
 def print_RTC_time(head_text = ""):
+    """Display current time as kept by the RTC."""
     t = ds3231.datetime
     print(f"{head_text}{t.tm_hour}:{t.tm_min:02}:{t.tm_sec:02}")
 
 def print_RTC_date(head_text = ""):
+    """Display current date as kept by the RTC."""
     t = ds3231.datetime
     print(f"{head_text}{days[int(t.tm_wday)]} {t.tm_year}-{t.tm_mon}-{t.tm_mday}")
 
 def print_RTC_date_time(head_text = ""):
+    """Display current date and time as kept by the RTC."""
     t = ds3231.datetime
     print(f"{head_text}{days[int(t.tm_wday)]} {t.tm_year}-{t.tm_mon}-{t.tm_mday} {head_text}{t.tm_hour}:{t.tm_min:02}:{t.tm_sec:02}")
 
 def print_RTC_temperature():
+    """Display the temperature of the RTC IC."""
     print(f"{ds3231.temperature} C")
