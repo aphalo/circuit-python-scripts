@@ -125,18 +125,15 @@ led_drv_16ch.print_RTC_date()
 led_drv_16ch.print_RTC_time()
 led_drv_16ch.print_RTC_temperature()
 
-
-
-
 ## No Red
-led_drv_16ch.set_all_state(chn_treaE)
-led_drv_16ch.print_LEDs_power()
+# led_drv_16ch.set_all_state(chn_treaE)
+# led_drv_16ch.print_LEDs_power()
 ## Switch all off
-led_drv_16ch.set_all_off()
+# led_drv_16ch.set_all_off()
 
 ## Control
-led_drv_16ch.set_all_on()
-led_drv_16ch.print_LEDs_power()
+# led_drv_16ch.set_all_on()
+# led_drv_16ch.print_LEDs_power()
 ## Switch all off
 # led_drv_16ch.set_all_off()
 
